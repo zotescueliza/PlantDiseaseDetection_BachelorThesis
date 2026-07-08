@@ -57,6 +57,7 @@ class Disease(models.Model):
         related_name='diseases'
     )
     nume_boala = models.CharField(max_length=150)
+    model_class_code = models.CharField(max_length=150, blank=True, null=True, db_index=True)
     descriere = models.TextField(blank=True, null=True)
     simptome = models.TextField(blank=True, null=True)
     cauza = models.TextField(blank=True, null=True)

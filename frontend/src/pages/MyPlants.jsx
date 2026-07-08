@@ -138,7 +138,6 @@ function MyPlants() {
                   >
                     <option value="cultura">Cultură</option>
                     <option value="pom">Pom fructifer</option>
-                    <option value="planta">Plantă individuală</option>
                   </select>
                 </div>
 

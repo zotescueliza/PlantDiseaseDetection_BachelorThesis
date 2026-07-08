@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { getUserPlants, predictDisease } from "../services/api";
+import { getSpecies, getUserPlants, predictDisease } from "../services/api";
+
+const SUPPORTED_AI_SPECIES = ["ardei", "cartof", "tomate"];
 
 function Diagnostic() {
   const [plants, setPlants] = useState([]);
+  const [speciesList, setSpeciesList] = useState([]);
   const [userPlantId, setUserPlantId] = useState("");
   const [imageFile, setImageFile] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -19,8 +22,27 @@ function Diagnostic() {
     }
   };
 
+  const loadSpecies = async () => {
+    try {
+      const data = await getSpecies();
+      setSpeciesList(data);
+    } catch (err) {
+      setError("Nu s-au putut încărca speciile de plante.");
+    }
+  };
+
+  const getSpeciesName = (speciesId) => {
+    const species = speciesList.find((item) => Number(item.id) === Number(speciesId));
+    return species?.nume_specie || "";
+  };
+
+  const supportedPlants = plants.filter((plant) =>
+    SUPPORTED_AI_SPECIES.includes(getSpeciesName(plant.species).toLowerCase().trim())
+  );
+
   useEffect(() => {
     loadPlants();
+    loadSpecies();
   }, []);
 
   const handleImageChange = (event) => {
@@ -90,9 +112,9 @@ function Diagnostic() {
                   >
                     <option value="">Alege cultura</option>
 
-                    {plants.map((plant) => (
+                    {supportedPlants.map((plant) => (
                       <option key={plant.id} value={plant.id}>
-                        {plant.denumire_personalizata} — ID #{plant.id}
+                        {plant.denumire_personalizata} — {getSpeciesName(plant.species)} — ID #{plant.id}
                       </option>
                     ))}
                   </select>
@@ -130,6 +152,13 @@ function Diagnostic() {
             <div className="alert alert-warning mt-3">
               Nu există culturi salvate pentru acest utilizator. Adaugă mai întâi
               o cultură în pagina „Plantele mele”.
+            </div>
+          )}
+
+          {plants.length > 0 && speciesList.length > 0 && supportedPlants.length === 0 && (
+            <div className="alert alert-warning mt-3">
+              Nu există culturi compatibile cu modelul AI curent. Modelul suportă
+              momentan doar tomate, cartof și ardei.
             </div>
           )}
         </div>

@@ -1,5 +1,6 @@
 import requests
 
+from django.conf import settings
 from django.contrib.auth import authenticate
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -50,6 +51,8 @@ DISEASE_DISPLAY_NAMES = {
     "Tomato__Tomato_YellowLeaf__Curl_Virus": "Virusul răsucirii galbene a frunzelor la tomate",
     "Tomato_healthy": "Tomate sănătoase",
 }
+
+SUPPORTED_AI_SPECIES = {"ardei", "cartof", "tomate"}
 
 
 class RegisterView(APIView):
@@ -193,17 +196,29 @@ class PredictDiagnosisView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
+        species_name = user_plant.species.nume_specie.lower().strip()
+        if species_name not in SUPPORTED_AI_SPECIES:
+            return Response(
+                {
+                    "error": (
+                        "Diagnosticul AI este disponibil momentan doar pentru cateva legume si pomi"
+                        "ardei, cartof, tomate, mar, cires"
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         uploaded_image = UploadedImage.objects.create(
             user=user_plant.user,
             user_plant=user_plant,
             imagine=imagine,
-            status_procesare="processed",
+            status_procesare="pending",
         )
 
         try:
             with open(uploaded_image.imagine.path, "rb") as image_file:
                 ai_response = requests.post(
-                    "http://127.0.0.1:8010/predict",
+                    settings.AI_SERVICE_URL,
                     files={"file": image_file},
                     timeout=30,
                 )
@@ -230,6 +245,9 @@ class PredictDiagnosisView(APIView):
         confidence_score = ai_result.get("confidence", 0)
 
         if not predicted_class:
+            uploaded_image.status_procesare = "failed"
+            uploaded_image.save()
+
             return Response(
                 {"error": "Serviciul AI nu a returnat o clasă validă."},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -237,10 +255,13 @@ class PredictDiagnosisView(APIView):
 
         disease = Disease.objects.filter(
             species=user_plant.species,
-            nume_boala__iexact=predicted_class,
+            model_class_code__iexact=predicted_class,
         ).first()
 
         if not disease:
+            uploaded_image.status_procesare = "failed"
+            uploaded_image.save()
+
             return Response(
                 {
                     "error": (
@@ -326,6 +347,9 @@ class PredictDiagnosisView(APIView):
             recomandare_generata=recommendation_text,
         )
 
+        uploaded_image.status_procesare = "processed"
+        uploaded_image.save()
+
         return Response(
             {
                 "message": "Diagnostic generat cu succes.",
@@ -334,7 +358,7 @@ class PredictDiagnosisView(APIView):
                 "species": user_plant.species.nume_specie,
 
                 "disease": display_disease_name,
-                "disease_code": disease.nume_boala,
+                "disease_code": disease.model_class_code,
                 "disease_description": disease_description,
                 "disease_symptoms": disease_symptoms,
                 "disease_cause": disease_cause,
